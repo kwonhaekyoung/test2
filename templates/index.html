@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>단위 변환기</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: linear-gradient(135deg, #eef4ff, #f9f7ff); color: #172033; font-family: Arial, "Malgun Gothic", sans-serif; }
+    main { width: min(100%, 520px); background: #fff; padding: 36px; border-radius: 20px; box-shadow: 0 18px 45px #17203322; }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    .subtitle { margin: 0 0 28px; color: #64708a; }
+    label { display: block; margin: 18px 0 8px; font-weight: 700; }
+    input, select, button { width: 100%; border-radius: 10px; font: inherit; }
+    input, select { padding: 13px; border: 1px solid #cbd4e4; background: #fff; }
+    .unit-row { display: grid; grid-template-columns: 1fr 42px 1fr; gap: 10px; align-items: end; }
+    .arrow { text-align: center; padding-bottom: 13px; font-size: 22px; color: #5c69d8; }
+    button { margin-top: 28px; padding: 14px; border: 0; background: #4f5fd3; color: #fff; font-weight: 700; cursor: pointer; }
+    button:hover { background: #404fbe; }
+    #result { margin-top: 24px; padding: 20px; min-height: 76px; border-radius: 12px; background: #f1f4ff; text-align: center; font-size: 20px; font-weight: 700; color: #3343aa; }
+    #result.error { background: #fff0f0; color: #b22b2b; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>단위 변환기</h1>
+    <p class="subtitle">길이, 무게, 온도를 간편하게 변환하세요.</p>
+    <label for="category">단위 종류</label>
+    <select id="category">
+      <option value="length">길이</option>
+      <option value="weight">무게</option>
+      <option value="temperature">온도</option>
+    </select>
+    <label for="value">값</label>
+    <input id="value" type="number" step="any" value="1" placeholder="변환할 값을 입력하세요">
+    <div class="unit-row">
+      <div><label for="fromUnit">변환 전</label><select id="fromUnit"></select></div>
+      <div class="arrow">→</div>
+      <div><label for="toUnit">변환 후</label><select id="toUnit"></select></div>
+    </div>
+    <button id="convertButton" type="button">변환하기</button>
+    <div id="result" aria-live="polite">값을 입력하고 변환해 보세요.</div>
+  </main>
+  <script>
+    const unitData = {
+      length: { units: { mm: 0.001, cm: 0.01, m: 1, km: 1000, in: 0.0254, ft: 0.3048 } },
+      weight: { units: { mg: 0.001, g: 1, kg: 1000, t: 1000000, oz: 28.349523125, lb: 453.59237 } },
+      temperature: { units: { c: '섭씨 (°C)', f: '화씨 (°F)', k: '켈빈 (K)' } }
+    };
+    const category = document.getElementById('category');
+    const fromUnit = document.getElementById('fromUnit');
+    const toUnit = document.getElementById('toUnit');
+    const value = document.getElementById('value');
+    const result = document.getElementById('result');
+    function unitLabel(key) {
+      const labels = { mm: '밀리미터 (mm)', cm: '센티미터 (cm)', m: '미터 (m)', km: '킬로미터 (km)', in: '인치 (in)', ft: '피트 (ft)', mg: '밀리그램 (mg)', g: '그램 (g)', kg: '킬로그램 (kg)', t: '톤 (t)', oz: '온스 (oz)', lb: '파운드 (lb)' };
+      return labels[key] || unitData[category.value].units[key];
+    }
+    function populateUnits() {
+      const keys = Object.keys(unitData[category.value].units);
+      const options = keys.map(key => '<option value="' + key + '">' + unitLabel(key) + '</option>').join('');
+      fromUnit.innerHTML = options;
+      toUnit.innerHTML = options;
+      toUnit.selectedIndex = Math.min(1, keys.length - 1);
+      result.className = '';
+      result.textContent = '값을 입력하고 변환해 보세요.';
+    }
+    async function convert() {
+      result.className = '';
+      try {
+        const response = await fetch('/convert', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category: category.value, value: value.value, from_unit: fromUnit.value, to_unit: toUnit.value })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        const formatted = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 8 }).format(data.result);
+        result.textContent = value.value + ' ' + fromUnit.options[fromUnit.selectedIndex].text + ' = ' + formatted + ' ' + toUnit.options[toUnit.selectedIndex].text;
+      } catch (error) {
+        result.className = 'error';
+        result.textContent = error.message || '변환 중 오류가 발생했습니다.';
+      }
+    }
+    category.addEventListener('change', populateUnits);
+    document.getElementById('convertButton').addEventListener('click', convert);
+    value.addEventListener('keydown', event => { if (event.key === 'Enter') convert(); });
+    populateUnits();
+  </script>
+</body>
+</html>
